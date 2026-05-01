@@ -10,21 +10,19 @@ import (
 	"wsv/internal/db"
 )
 
-// ComputeAndStoreVector fetches the latest signal values, computes the pulse, and stores the result.
-func ComputeAndStoreVector(ctx context.Context) error {
-	// 1. Fetch latest normalized value for each active signal
+// ComputeAndStoreVector aggregates signal values over a sliding window, computes the pulse, and stores the result.
+func ComputeAndStoreVector(ctx context.Context, windowSize time.Duration) error {
+	// 1. Fetch averaged normalized value for each active signal in the sliding window
 	rows, err := db.Pool.Query(ctx, `
-		SELECT s.slug, s.weight, e.normalized
+		SELECT s.slug, s.weight, AVG(e.normalized) as avg_val
 		FROM config.signals s
-		JOIN (
-			SELECT DISTINCT ON (signal_id) signal_id, normalized
-			FROM ingestion.ingestion_events
-			ORDER BY signal_id, ts DESC
-		) e ON s.id = e.signal_id
-		WHERE s.is_active = true
-	`)
+		JOIN ingestion.ingestion_events e ON s.id = e.signal_id
+		WHERE s.is_active = true 
+		  AND e.ts > now() - $1::interval
+		GROUP BY s.id, s.slug, s.weight
+	`, windowSize.String())
 	if err != nil {
-		return fmt.Errorf("failed to fetch latest signals: %w", err)
+		return fmt.Errorf("failed to fetch windowed signals: %w", err)
 	}
 	defer rows.Close()
 
@@ -48,7 +46,7 @@ func ComputeAndStoreVector(ctx context.Context) error {
 	}
 
 	if len(vector) == 0 {
-		return fmt.Errorf("no active signals found to build vector")
+		return fmt.Errorf("no signals found in the last %v window", windowSize)
 	}
 
 	// 2. Compute Pulse (weighted average)
@@ -73,6 +71,6 @@ func ComputeAndStoreVector(ctx context.Context) error {
 		return fmt.Errorf("failed to store pulse vector: %w", err)
 	}
 
-	log.Printf(" Pulse Vector computed: pulse=%.4f (signals: %d)", pulse, len(vector))
+	log.Printf(" Pulse Vector computed (sliding window: %v): pulse=%.4f (signals: %d)", windowSize, pulse, len(vector))
 	return nil
 }

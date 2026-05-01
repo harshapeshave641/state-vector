@@ -35,7 +35,7 @@ func main() {
 	log.Printf(" WSV Ingestion Layer started with %d workers", count)
 
 	// 3. Start Vector Engine
-	go vector.StartWorker(ctx, 1*time.Minute)
+	go vector.StartWorker(ctx, 1*time.Minute, 5*time.Minute)
 
 	log.Println("WSV System fully operational. Press Ctrl+C to stop.")
 
