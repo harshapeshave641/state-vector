@@ -21,7 +21,7 @@ func FetchData(ctx context.Context, url string) ([]byte, error) {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to execute request: %w", err)
+		return nil, fmt.Errorf("failed to execute request : %w", err)
 	}
 	defer resp.Body.Close()
 
